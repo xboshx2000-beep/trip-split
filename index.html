@@ -88,6 +88,7 @@ input{font:inherit;color:inherit}
 /* spend graphic */
 .total{display:flex;align-items:baseline;justify-content:space-between;margin-bottom:16px}
 .total .v{font-family:var(--round);font-weight:700;font-size:28px;letter-spacing:-.01em}
+.total .avg{font-family:var(--font);font-size:14px;font-weight:600;color:var(--muted);letter-spacing:0}
 .total .c{font-size:13px;color:var(--muted)}
 .barrow{display:grid;grid-template-columns:78px 1fr;align-items:center;gap:10px;margin:8px 0}
 .barrow .bl{font-size:13px;color:var(--muted);font-weight:600}
@@ -425,7 +426,7 @@ function spendCard(c){
       <div class="col"><div class="k">${p === 'S' ? 'Used' : 'Fair share'}</div><div class="v num">${money('GBP', p === 'S' ? c.share.S : owes, {dp:0})}</div></div></div>`;
   }).join('');
   return `<div class="card"><div class="label">Spending so far</div>
-    <div class="total"><div class="v num">${money('GBP', c.total)}</div><div class="c">${c.count} cost${c.count === 1 ? '' : 's'}</div></div>
+    <div class="total"><div class="v num">${money('GBP', c.total)} <span class="avg">(${money('GBP', c.total / 3)} avg per person)</span></div><div class="c">${c.count} cost${c.count === 1 ? '' : 's'}</div></div>
     <div class="barrow"><div class="bl">Who paid</div><div class="stack">${seg(c.paid)}</div></div>
     <div class="barrow"><div class="bl">Fair share</div><div class="stack">${carries.M > 0.004 ? `<i class="MS" style="flex-grow:${carries.M}" title="Matthew & Summer"></i>` : ''}${carries.K > 0.004 ? `<i class="K" style="flex-grow:${carries.K}"></i>` : ''}</div></div>
     <div class="legend"><span><i style="background:var(--M)"></i>Matthew</span><span><i style="background:var(--S)"></i>Summer</span><span><i style="background:var(--K)"></i>Kulwant</span><span><i class="MS" style="background:repeating-linear-gradient(135deg,var(--M) 0 3px,var(--S) 3px 6px)"></i>M & S (Matthew pays)</span></div>
