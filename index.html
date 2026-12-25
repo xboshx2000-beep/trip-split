@@ -188,6 +188,17 @@ input{font:inherit;color:inherit}
 .setrow{display:flex;justify-content:space-between;align-items:center;padding:12px 0;border-bottom:1px solid var(--line);font-size:15px}
 .setrow:last-child{border-bottom:0}
 .setrow .v{color:var(--muted)}
+.tabs{margin:0 0 14px}
+.note{display:block;width:100%;text-align:left;background:var(--card);border-radius:var(--r);box-shadow:var(--shadow);padding:16px;margin-bottom:10px}
+.note:active{background:var(--well)}
+.note .nh{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--muted);margin-bottom:8px}
+.note .nh b{color:var(--ink);font-weight:650}
+.note .nt{white-space:pre-wrap;word-wrap:break-word;font-size:16px;line-height:1.5}
+.note .ne{font-size:12px;color:var(--faint);margin-top:8px}
+.ta{width:100%;min-height:220px;border-radius:16px;border:1.5px solid var(--line);background:var(--card);padding:14px;font-size:17px;line-height:1.5;outline:none;resize:none;-webkit-appearance:none;font-family:var(--font)}
+.ta:focus{border-color:var(--accent)}
+.notebar{display:flex;justify-content:space-between;align-items:center;margin:0 4px 6px}
+.linkbtn{font-size:14px;font-weight:650;color:var(--accent);padding:6px 0}
 </style>
 </head>
 <body>
@@ -221,6 +232,7 @@ const S = {
   pending: LS.get('pending', {}),
   lastSync: LS.get('lastSync', 0),
   status: 'idle',
+  tab: LS.get('tab', 'money'),
   latest: LS.get('latest', null)   // {r:{GBP,ARS,USD,CAD}, date, at}
 };
 
@@ -287,6 +299,11 @@ function allDocs(){
   for (const id in S.pending){ const p = S.pending[id]; if (!m[id] || (p.ts||0) >= (m[id].ts||0)) m[id] = p; }
   return Object.values(m).filter(d => d && !d.del && (d.type === 'exp' || d.type === 'set'));
 }
+function allNotes(){
+  const m = Object.assign({}, S.rows);
+  for (const id in S.pending){ const p = S.pending[id]; if (!m[id] || (p.ts||0) >= (m[id].ts||0)) m[id] = p; }
+  return Object.values(m).filter(d => d && !d.del && d.type === 'note');
+}
 function compute(){
   const docs = allDocs();
   const paid = {M:0,S:0,K:0}, share = {M:0,S:0,K:0}, sent = {M:0,S:0,K:0}, recv = {M:0,S:0,K:0};
@@ -350,13 +367,11 @@ function render(err){
   app.innerHTML = `<div class="wrap">
     ${header()}
     ${installBanner()}
-    ${hero(c)}
-    ${summerCard(c)}
-    ${spendCard(c)}
-    ${listHTML(c)}
+    <div class="seg tabs" id="tabs"><button data-act="tab" data-tab="money" class="${S.tab === 'money' ? 'on' : ''}">💷 Money</button><button data-act="tab" data-tab="notes" class="${S.tab === 'notes' ? 'on' : ''}">📝 Notes</button></div>
+    ${S.tab === 'notes' ? notesHTML() : hero(c) + summerCard(c) + spendCard(c) + listHTML(c)}
     <div class="foot">${S.lastSync ? 'Synced ' + new Date(S.lastSync).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'}) : 'Not synced yet'} · rates: open currency data, editable per cost</div>
   </div>
-  <div class="fabbar"><button class="fab" data-act="add"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>Add cost</button></div>`;
+  <div class="fabbar"><button class="fab" data-act="${S.tab === 'notes' ? 'addNote' : 'add'}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>${S.tab === 'notes' ? 'Add note' : 'Add cost'}</button></div>`;
 }
 function renderStatus(){ const d = document.querySelector('.me .dot'); if (d) d.className = 'dot ' + (S.status === 'syncing' ? 'syncing' : S.status === 'offline' ? 'offline' : ''); }
 function header(){
@@ -439,6 +454,63 @@ function listHTML(c){
   }
   flush();
   return `<div class="label" style="margin:22px 4px 0">Costs</div>` + html;
+}
+
+/* ---------- notes ---------- */
+function timeOf(ts){ return ts ? new Date(ts).toLocaleString('en-GB',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}) : ''; }
+function notesHTML(){
+  const notes = allNotes().sort((a,b) => (b.date||'').localeCompare(a.date||'') || (b.created||0) - (a.created||0));
+  if (!notes.length) return `<div class="list"><div class="empty"><div class="e">📝</div>No notes yet.<br>Jot down moments from the trip: what you did, what it was like, who said what.<br>Anyone can add or edit a note.</div></div>`;
+  let html = `<div class="notebar"><span class="label" style="margin:0">${notes.length} note${notes.length === 1 ? '' : 's'}</span><button class="linkbtn" data-act="copyNotes">Copy all for the journal</button></div>`;
+  let day = null;
+  for (const n of notes){
+    if (n.date !== day){ day = n.date; html += `<div class="dayhead"><span>${dayLabel(day)}</span></div>`; }
+    const author = PEOPLE.includes(n.author) ? n.author : (PEOPLE.includes(n.by) ? n.by : 'M');
+    const edited = n.by && n.by !== author ? `Edited by ${NAME[n.by]} · ${timeOf(n.ts)}` : '';
+    const pend = S.pending[n.id] ? ' · <span class="pend">not synced</span>' : '';
+    html += `<button class="note" data-act="editNote" data-id="${esc(n.id)}"><div class="nh"><span class="av ${author}" style="width:22px;height:22px;font-size:11px">${author}</span><b>${NAME[author]}</b>${pend}</div>
+      <div class="nt">${esc(n.text)}</div>${edited ? `<div class="ne">${edited}</div>` : ''}</button>`;
+  }
+  return html;
+}
+function noteForm(n){
+  const isNew = !n;
+  F = n ? JSON.parse(JSON.stringify(n)) : {id:uid(), type:'note', text:'', date:todayISO(), author:S.me, created:Date.now()};
+  const author = F.author || F.by || S.me;
+  openSheet(`<div class="shead"><h2>${isNew ? 'New note' : 'Edit note'}</h2><button class="x" data-act="close" aria-label="Close">✕</button></div>
+    <div class="field"><div class="fl"><span>${isNew ? 'What happened?' : 'Written by ' + NAME[author] + (F.by && F.by !== author ? ' · last edited by ' + NAME[F.by] : '')}</span><span class="datebtn">📅 <span id="dateTxt">${ddmm(F.date)}</span><input type="date" id="fDate" value="${F.date}" max="${todayISO()}"></span></div>
+      <textarea class="ta" id="fText" placeholder="e.g. Paragliding over the vineyards. Summer screamed the whole way down, then wanted to go again.">${esc(F.text)}</textarea></div>
+    <div class="err" id="fErr"></div>
+    <button class="btn primary block" data-act="saveNote">${isNew ? 'Save note' : 'Save changes'}</button>
+    ${isNew ? '' : `<button class="btn block danger" data-act="delNote" style="margin-top:8px">Delete this note</button>`}`);
+  const ta = $('#fText');
+  const grow = () => { ta.style.height = 'auto'; ta.style.height = Math.max(220, ta.scrollHeight + 4) + 'px'; };
+  ta.addEventListener('input', e => { F.text = e.target.value; grow(); });
+  $('#fDate').addEventListener('change', e => { if (!e.target.value) return; F.date = e.target.value; $('#dateTxt').textContent = ddmm(F.date); });
+  setTimeout(grow, 0);
+  if (isNew) setTimeout(() => ta.focus(), 320);
+}
+function saveNote(){
+  if (!F.text.trim()){ $('#fErr').textContent = 'Write something first.'; return; }
+  const d = {id:F.id, type:'note', text:F.text.replace(/\s+$/,''), date:F.date, author:F.author || F.by || S.me, created:F.created || Date.now()};
+  closeSheet(); saveDoc(d); toast('Note saved');
+}
+function delNote(){
+  if (!F || !confirm('Delete this note?')) return;
+  const d = Object.assign({}, allNotes().find(x => x.id === F.id) || F, {del:true});
+  closeSheet(); saveDoc(d); toast('Deleted');
+}
+function copyNotes(){
+  const notes = allNotes().sort((a,b) => (a.date||'').localeCompare(b.date||'') || (a.created||0) - (b.created||0));
+  let out = '', day = null;
+  for (const n of notes){
+    if (n.date !== day){ day = n.date; out += (out ? '\n' : '') + new Date(day+'T12:00:00').toLocaleDateString('en-GB',{weekday:'long', day:'numeric', month:'long'}) + '\n'; }
+    const a = PEOPLE.includes(n.author) ? n.author : n.by;
+    out += '- ' + (NAME[a] || '') + ': ' + n.text.replace(/\n+/g, ' ') + '\n';
+  }
+  const done = () => toast('Notes copied');
+  if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(out).then(done, () => { if (navigator.share) navigator.share({text:out}).catch(()=>{}); });
+  else if (navigator.share) navigator.share({text:out}).catch(()=>{});
 }
 
 /* ---------- onboarding ---------- */
@@ -621,6 +693,12 @@ function settingsSheet(){
 function act(a, el){
   switch (a){
     case 'add': costForm(); break;
+    case 'addNote': noteForm(); break;
+    case 'editNote': { const n = allNotes().find(x => x.id === el.dataset.id); if (n) noteForm(n); break; }
+    case 'saveNote': saveNote(); break;
+    case 'delNote': delNote(); break;
+    case 'copyNotes': copyNotes(); break;
+    case 'tab': S.tab = el.dataset.tab; LS.set('tab', S.tab); render(); window.scrollTo(0,0); break;
     case 'edit': { const d = allDocs().find(x => x.id === el.dataset.id); if (d) costForm(d); break; }
     case 'editSettle': { const d = allDocs().find(x => x.id === el.dataset.id); if (d) settleForm(d.from, d.to, d.gbp, d); break; }
     case 'settle': settleForm(el.dataset.from, el.dataset.to, +el.dataset.gbp); break;
