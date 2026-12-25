@@ -1,5 +1,5 @@
 // Trip Split service worker: keeps the app shell available offline.
-const CACHE = 'trip-split-v1';
+const CACHE = 'trip-split-v2';
 const SHELL = ['./', './index.html', './manifest.webmanifest', './icon-180.png', './icon-192.png', './icon-512.png'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
